@@ -1,0 +1,706 @@
+<Layouts.app flash={@flash} current_path="/">
+  <div class="max-w-[1600px] mx-auto space-y-6 w-full">
+    <h1 class="text-center text-4xl sm:text-5xl font-bold tracking-tight text-base-content">
+      LiveView Pokéde<span
+        id="egg"
+        phx-hook=".Egg"
+        class="cursor-default"
+      >x</span>
+    </h1>
+
+    <div class="space-y-4">
+      <form phx-change="search" class="flex justify-center px-2">
+        <div class="relative w-full max-w-lg group">
+          <.icon
+            name="hero-magnifying-glass"
+            class="absolute left-4 top-1/2 -translate-y-1/2 size-5 text-base-content/30 group-focus-within:text-primary transition-colors duration-200 pointer-events-none"
+          />
+          <input
+            type="text"
+            name="search"
+            id="pokemon-search"
+            value={@search_term}
+            placeholder="Search Pokémon…"
+            phx-debounce="80"
+            autocomplete="off"
+            class="w-full h-12 pl-12 pr-12 rounded-xl bg-base-200/50 border border-base-300/50 text-base-content placeholder:text-base-content/30 focus:bg-base-100 focus:border-primary/40 focus:ring-2 focus:ring-primary/15 focus:outline-none transition-all duration-200"
+          />
+          <button
+            :if={@search_term != ""}
+            type="button"
+            phx-click="search"
+            phx-value-search=""
+            class="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-base-content/30 hover:text-base-content/60 hover:bg-base-300/50 transition-colors duration-150"
+          >
+            <.icon name="hero-x-mark" class="size-4" />
+          </button>
+        </div>
+      </form>
+
+      <form phx-change="set_generation" class="flex flex-wrap items-center justify-center gap-3">
+        <label for="gen-select" class="text-sm font-medium text-base-content/80">
+          Generation
+        </label>
+        <select
+          name="generation"
+          id="gen-select"
+          class="select select-bordered w-full max-w-xs bg-base-100"
+        >
+          <option value="all" selected={@generation_filter == :all}>All</option>
+          <%= for g <- 1..Pokedex.PokeAPI.max_generation() do %>
+            <option value={g} selected={@generation_filter == g}>Gen {g}</option>
+          <% end %>
+        </select>
+      </form>
+
+      <div id="type-filters" class="flex flex-wrap items-center justify-center gap-2">
+        <button
+          type="button"
+          phx-click="set_type"
+          phx-value-type="all"
+          class={[
+            "btn btn-xs rounded-full font-normal transition-all duration-200",
+            if(@type_filter == [], do: "btn-primary", else: "btn-ghost border border-base-300")
+          ]}
+        >
+          All types
+        </button>
+        <%= for t <- @all_types do %>
+          <button
+            type="button"
+            phx-click="set_type"
+            phx-value-type={t}
+            class={[
+              "btn btn-xs rounded-full gap-1 font-normal transition-all duration-200",
+              if(t in @type_filter,
+                do: type_btn_active(t),
+                else: "btn-ghost border border-base-300"
+              )
+            ]}
+          >
+            <span class={"inline-block w-2.5 h-2.5 rounded-full #{type_dot_color(t)}"} />
+            {String.capitalize(t)}
+          </button>
+        <% end %>
+      </div>
+    </div>
+
+    <div class="min-h-[240px]" id="grid-scroll-anchor">
+      <%= if @catalog == [] do %>
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-4 py-24 text-base-content/70">
+          <span class="loading loading-lg loading-spinner text-primary" />
+          <span>Loading Pokédex…</span>
+        </div>
+      <% else %>
+        <div
+          id="pokemon-grid-root"
+          phx-hook="PokedexFilter"
+          phx-update="ignore"
+          data-active-gen={encode_filter(@generation_filter)}
+          data-active-type={encode_type_filter(@type_filter)}
+          data-active-search={@search_term}
+          class="relative grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-4 sm:gap-5 content-start"
+        >
+          <button
+            :for={p <- @catalog}
+            type="button"
+            data-pokemon-card
+            data-generation={p.generation}
+            data-types={Enum.join(p.types, "|")}
+            data-name={p.name}
+            data-id={p.id}
+            phx-click="open_modal"
+            phx-value-id={p.id}
+            class="pokemon-card group flex flex-col items-center rounded-2xl border border-base-300 bg-base-100 p-3 shadow-sm hover:border-primary/50 hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <div class="relative aspect-square w-full max-w-[140px] mx-auto flex items-center justify-center rounded-xl overflow-hidden">
+              <img
+                :if={p.artwork}
+                src={animated_sprite_path(p.name, false)}
+                alt={p.name}
+                loading="lazy"
+                decoding="async"
+                onerror={"this.onerror=null;this.src='#{p.artwork}'"}
+                class="max-h-full max-w-full object-contain"
+                style="image-rendering: -webkit-optimize-contrast"
+              />
+              <span :if={!p.artwork} class="text-xs text-base-content/40">No art</span>
+            </div>
+            <span class="mt-2 text-center text-sm font-medium text-base-content group-hover:text-primary">
+              #{p.id} · {format_name(p.name)}
+            </span>
+          </button>
+        </div>
+      <% end %>
+    </div>
+  </div>
+
+  <div
+    :if={@modal_id}
+    id="pokedex-modal-backdrop"
+    class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-base-content/50 animate-modal-backdrop"
+    phx-click="close_modal"
+    phx-window-keydown="close_modal"
+    phx-key="Escape"
+  >
+    <div
+      class="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-base-300 bg-base-100 shadow-2xl animate-modal-panel [transform:translate3d(0,0,0)]"
+      phx-click="noop"
+    >
+      <button
+        type="button"
+        phx-click="close_modal"
+        class="btn btn-sm btn-circle btn-ghost absolute right-3 top-3 z-10"
+        aria-label="Close"
+      >
+        <.icon name="hero-x-mark" class="size-5" />
+      </button>
+
+      <div :if={@modal_basic} class="p-6 sm:p-8 space-y-6">
+        <div class="text-center sm:text-left space-y-1">
+          <p class="text-sm text-base-content/50">#{@modal_basic.id}</p>
+          <h2 class="text-2xl font-bold">{format_name(@modal_basic.name)}</h2>
+          <div class="flex flex-wrap gap-2 justify-center sm:justify-start pt-1">
+            <%= for t <- @modal_basic.types do %>
+              <span class={"badge #{type_badge_class(t)}"}>{String.capitalize(t)}</span>
+            <% end %>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="join">
+            <button
+              type="button"
+              phx-click="set_view"
+              phx-value-mode="artwork"
+              class={[
+                "join-item btn btn-sm font-normal",
+                if(@modal_view == :artwork, do: "btn-primary", else: "btn-ghost")
+              ]}
+            >
+              Artwork
+            </button>
+            <button
+              type="button"
+              phx-click="set_view"
+              phx-value-mode="sprite"
+              class={[
+                "join-item btn btn-sm font-normal",
+                if(@modal_view == :sprite, do: "btn-primary", else: "btn-ghost")
+              ]}
+            >
+              Sprite
+            </button>
+            <button
+              type="button"
+              phx-click="set_view"
+              phx-value-mode="dreamworld"
+              class={[
+                "join-item btn btn-sm font-normal",
+                if(@modal_view == :dream_world, do: "btn-primary", else: "btn-ghost")
+              ]}
+            >
+              Dream World
+            </button>
+            <button
+              type="button"
+              phx-click="set_view"
+              phx-value-mode="3d"
+              class={[
+                "join-item btn btn-sm font-normal",
+                if(@modal_view == :model_3d, do: "btn-primary", else: "btn-ghost")
+              ]}
+            >
+              3D Model
+            </button>
+          </div>
+
+          <button
+            :if={@modal_view != :dream_world}
+            type="button"
+            phx-click="toggle_shiny"
+            class={[
+              "btn btn-sm gap-1",
+              if(@modal_shiny, do: "btn-warning", else: "btn-ghost")
+            ]}
+            title="Toggle shiny"
+          >
+            <.icon name="hero-sparkles-solid" class="size-4" />
+            <span class="text-xs">Shiny</span>
+          </button>
+        </div>
+
+        <div class="flex items-center justify-center min-h-[140px]">
+          <%= cond do %>
+            <% @modal_view == :artwork -> %>
+              <div class="flex items-center justify-center p-4">
+                <img
+                  src={artwork_path(@modal_basic.id, @modal_shiny)}
+                  alt={@modal_basic.name}
+                  class="h-[200px] w-auto object-contain transition-opacity duration-300"
+                />
+              </div>
+            <% @modal_view == :sprite -> %>
+              <div class="flex items-center justify-center p-4">
+                <img
+                  src={animated_sprite_path(@modal_basic.name, @modal_shiny)}
+                  alt={@modal_basic.name}
+                  onerror={"this.onerror=null;this.src='#{artwork_path(@modal_basic.id, @modal_shiny)}'"}
+                  class="h-[120px] w-auto object-contain transition-opacity duration-300"
+                  style="image-rendering: -webkit-optimize-contrast"
+                />
+              </div>
+            <% @modal_view == :dream_world -> %>
+              <div class="flex items-center justify-center p-4">
+                <img
+                  src={"/sprites/dreamworld/#{@modal_basic.id}.svg"}
+                  alt={@modal_basic.name}
+                  onerror={"this.onerror=null;this.src='#{artwork_path(@modal_basic.id, false)}'"}
+                  class="h-[200px] w-auto object-contain transition-opacity duration-300"
+                />
+              </div>
+            <% @modal_view == :model_3d -> %>
+              <%= if @model_error do %>
+                <div class="pokemon-3d-scene" id={"spin-#{@modal_basic.id}"}>
+                  <div class="pokemon-3d-card">
+                    <div class="pokemon-3d-face pokemon-3d-front">
+                      <img
+                        src={artwork_path(@modal_basic.id, false)}
+                        alt={"#{@modal_basic.name} front"}
+                        class="max-h-full max-w-full object-contain"
+                      />
+                    </div>
+                    <div class="pokemon-3d-face pokemon-3d-back">
+                      <img
+                        src={artwork_path(@modal_basic.id, false)}
+                        alt={"#{@modal_basic.name} back"}
+                        class="max-h-full max-w-full object-contain"
+                      />
+                    </div>
+                  </div>
+                </div>
+              <% else %>
+                <div
+                  id={"model-#{@modal_basic.id}-#{@modal_shiny}"}
+                  phx-hook="ModelViewer"
+                  phx-update="ignore"
+                >
+                  <model-viewer
+                    src={model_url(@modal_basic.id, @modal_shiny)}
+                    auto-rotate
+                    camera-controls
+                    rotation-per-second="30deg"
+                    style="width: 260px; height: 260px;"
+                    loading="eager"
+                  >
+                    <div
+                      slot="poster"
+                      class="flex items-center justify-center w-full h-full"
+                    >
+                      <span class="loading loading-spinner loading-lg text-primary" />
+                    </div>
+                  </model-viewer>
+                </div>
+              <% end %>
+            <% true -> %>
+              <div />
+          <% end %>
+        </div>
+
+        <div :if={@modal_pokemon} class="space-y-6">
+          <% detail = @modal_pokemon %>
+          <button
+            :if={detail.cry_url}
+            type="button"
+            id="cry-btn"
+            phx-hook="PlayCry"
+            data-cry-url={detail.cry_url}
+            class="btn btn-sm btn-ghost gap-1"
+            title="Play cry"
+          >
+            <.icon name="hero-speaker-wave-solid" class="size-4" />
+            <span class="text-xs">Cry</span>
+          </button>
+
+          <p
+            :if={detail.flavor_text != ""}
+            class="text-sm leading-relaxed text-base-content/90 border-l-4 border-primary/40 pl-4"
+          >
+            {detail.flavor_text}
+          </p>
+
+          <dl class="grid grid-cols-2 gap-3 text-sm">
+            <div class="rounded-lg bg-base-200/60 p-3">
+              <dt class="text-base-content/60">Height</dt>
+              <dd class="font-semibold">{format_height(detail.height_dm)}</dd>
+            </div>
+            <div class="rounded-lg bg-base-200/60 p-3">
+              <dt class="text-base-content/60">Weight</dt>
+              <dd class="font-semibold">{format_weight(detail.weight_hg)}</dd>
+            </div>
+          </dl>
+
+          <div>
+            <h3 class="text-sm font-semibold text-base-content/70 mb-2">Abilities</h3>
+            <ul class="flex flex-wrap gap-2">
+              <%= for a <- detail.abilities do %>
+                <li
+                  class="badge badge-outline gap-1 cursor-help relative group/ability"
+                  id={"ability-#{a.name}"}
+                  phx-hook=".Tooltip"
+                  data-tooltip={a.effect}
+                >
+                  {format_stat_name(a.name)}
+                  <span :if={a.hidden} class="text-[10px] opacity-70">(hidden)</span>
+                </li>
+              <% end %>
+            </ul>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-semibold text-base-content/70">Stats</h3>
+              <form phx-change="set_level" class="flex items-center gap-2">
+                <label for="level-slider" class="text-xs text-base-content/50">Lv.</label>
+                <input
+                  type="range"
+                  id="level-slider"
+                  name="level"
+                  min="1"
+                  max="100"
+                  value={@pokemon_level}
+                  phx-debounce="30"
+                  class="range range-xs range-primary w-24"
+                />
+                <span class="w-7 text-right text-sm font-mono tabular-nums font-semibold text-primary">
+                  {@pokemon_level}
+                </span>
+              </form>
+            </div>
+            <div class="space-y-2">
+              <%= for s <- detail.stats do %>
+                <% calculated = calc_stat(s.name, s.base, @pokemon_level) %>
+                <div class="flex items-center gap-2 text-sm">
+                  <span class="w-20 shrink-0 text-xs text-base-content/70">
+                    {format_stat_name(s.name)}
+                  </span>
+                  <div
+                    class="flex-1 h-2 rounded-full bg-base-300 overflow-hidden cursor-help"
+                    id={"stat-bar-#{s.name}"}
+                    phx-hook=".Tooltip"
+                    data-tooltip={"#{format_stat_name(s.name)}: #{calculated} (base #{s.base}) at Lv. #{@pokemon_level}"}
+                  >
+                    <div
+                      class="h-full rounded-full bg-primary/80 transition-[width] duration-300"
+                      style={"width: #{stat_bar_pct(calculated)}%"}
+                    />
+                  </div>
+                  <span class="shrink-0 whitespace-nowrap text-right font-mono tabular-nums text-xs">
+                    <span class="font-semibold">{calculated}</span>
+                    <span class="text-base-content/40 ml-0.5">({s.base})</span>
+                  </span>
+                </div>
+              <% end %>
+              <p class="text-[10px] text-base-content/40 text-right">
+                0 IV / 0 EV / neutral nature
+              </p>
+            </div>
+          </div>
+
+          <div :if={known_moves(detail.moves, @pokemon_level) != []}>
+            <h3 class="text-sm font-semibold text-base-content/70 mb-2">
+              Known Moves
+              <span class="font-normal text-base-content/40">
+                at Lv. {@pokemon_level}
+              </span>
+            </h3>
+            <div class="flex flex-wrap gap-1.5">
+              <%= for m <- known_moves(detail.moves, @pokemon_level) do %>
+                <span
+                  class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-base-200/80 border border-base-300/50 text-xs font-medium cursor-help"
+                  id={"known-move-#{m.name}"}
+                  phx-hook=".Tooltip"
+                  data-tooltip={Map.get(m, :effect, "")}
+                >
+                  <span
+                    :if={Map.get(m, :type)}
+                    class={[
+                      "inline-block w-2 h-2 rounded-full",
+                      type_color_class(m.type)
+                    ]}
+                  />
+                  {format_move_name(m.name)}
+                  <span class="text-base-content/40 text-[10px]">Lv.{m.level}</span>
+                </span>
+              <% end %>
+            </div>
+          </div>
+
+          <div class="[content-visibility:auto] [contain-intrinsic-size:auto_500px]">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <h3 class="text-sm font-semibold text-base-content/70">Moves</h3>
+              <form phx-change="set_version_group" class="flex items-center gap-2">
+                <label class="text-xs text-base-content/50">Game:</label>
+                <select
+                  name="version_group"
+                  id="version-group-select"
+                  class="select select-bordered select-xs bg-base-100"
+                >
+                  <%= for vg <- detail.available_version_groups do %>
+                    <option value={vg} selected={vg == detail.version_group}>
+                      {version_group_label(vg)}
+                    </option>
+                  <% end %>
+                </select>
+              </form>
+            </div>
+
+            <div class="flex gap-1 mb-2">
+              <button
+                type="button"
+                phx-click="set_move_tab"
+                phx-value-tab="level_up"
+                class={[
+                  "btn btn-xs rounded-full font-normal",
+                  if(@move_tab == :level_up,
+                    do: "btn-primary",
+                    else: "btn-ghost border border-base-300"
+                  )
+                ]}
+              >
+                Level-up ({length(upcoming_moves(detail.moves, @pokemon_level))})
+              </button>
+              <button
+                type="button"
+                phx-click="set_move_tab"
+                phx-value-tab="machine"
+                class={[
+                  "btn btn-xs rounded-full font-normal",
+                  if(@move_tab == :machine,
+                    do: "btn-primary",
+                    else: "btn-ghost border border-base-300"
+                  )
+                ]}
+              >
+                TM/HM ({length(detail.machine_moves)})
+              </button>
+            </div>
+
+            <%= if @move_tab == :level_up do %>
+              <% upcoming = upcoming_moves(detail.moves, @pokemon_level) %>
+              <div
+                :if={upcoming != []}
+                class="max-h-64 overflow-y-auto rounded-lg border border-base-300"
+              >
+                <table class="table table-xs w-full">
+                  <thead class="sticky top-0 bg-base-200 z-[1]">
+                    <tr>
+                      <th class="text-base-content/60">Lv.</th>
+                      <th class="text-base-content/60">Move</th>
+                      <th class="text-base-content/60">Type</th>
+                      <th class="text-base-content/60 text-center">Cat.</th>
+                      <th class="text-base-content/60 text-right">Pow</th>
+                      <th class="text-base-content/60 text-right">Acc</th>
+                      <th class="text-base-content/60 text-right">PP</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <%= for m <- upcoming do %>
+                      <tr
+                        class="hover:bg-base-200/50 transition-colors cursor-help"
+                        id={"move-#{m.name}"}
+                        phx-hook=".Tooltip"
+                        data-tooltip={Map.get(m, :effect, "")}
+                      >
+                        <td class="font-mono tabular-nums text-base-content/70 w-10">
+                          {if m.level == 0, do: "—", else: m.level}
+                        </td>
+                        <td class="font-medium">{format_move_name(m.name)}</td>
+                        <td>
+                          <span
+                            :if={Map.get(m, :type)}
+                            class={[
+                              "inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold text-white uppercase",
+                              type_color_class(m.type)
+                            ]}
+                          >
+                            {m.type}
+                          </span>
+                        </td>
+                        <td class="text-center text-xs text-base-content/60">
+                          {category_label(Map.get(m, :category))}
+                        </td>
+                        <td class="text-right font-mono tabular-nums text-xs">
+                          {Map.get(m, :power) || "—"}
+                        </td>
+                        <td class="text-right font-mono tabular-nums text-xs">
+                          {Map.get(m, :accuracy) || "—"}
+                        </td>
+                        <td class="text-right font-mono tabular-nums text-xs">
+                          {Map.get(m, :pp) || "—"}
+                        </td>
+                      </tr>
+                    <% end %>
+                  </tbody>
+                </table>
+              </div>
+              <p :if={upcoming == []} class="text-sm text-base-content/50 italic">
+                All level-up moves learned at Lv. {@pokemon_level}.
+              </p>
+            <% else %>
+              <div
+                :if={detail.machine_moves != []}
+                class="max-h-64 overflow-y-auto rounded-lg border border-base-300"
+              >
+                <table class="table table-xs w-full">
+                  <thead class="sticky top-0 bg-base-200 z-[1]">
+                    <tr>
+                      <th class="text-base-content/60">Move</th>
+                      <th class="text-base-content/60">Type</th>
+                      <th class="text-base-content/60 text-center">Cat.</th>
+                      <th class="text-base-content/60 text-right">Pow</th>
+                      <th class="text-base-content/60 text-right">Acc</th>
+                      <th class="text-base-content/60 text-right">PP</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <%= for m <- detail.machine_moves do %>
+                      <tr
+                        class="hover:bg-base-200/50 transition-colors cursor-help"
+                        id={"machine-move-#{m.name}"}
+                        phx-hook=".Tooltip"
+                        data-tooltip={Map.get(m, :effect, "")}
+                      >
+                        <td class="font-medium">
+                          <.link
+                            navigate={~p"/tms?move=#{m.name}&vg=#{detail.version_group}"}
+                            class="hover:text-primary transition-colors underline decoration-dotted"
+                          >
+                            {format_move_name(m.name)}
+                          </.link>
+                        </td>
+                        <td>
+                          <span
+                            :if={Map.get(m, :type)}
+                            class={[
+                              "inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold text-white uppercase",
+                              type_color_class(m.type)
+                            ]}
+                          >
+                            {m.type}
+                          </span>
+                        </td>
+                        <td class="text-center text-xs text-base-content/60">
+                          {category_label(Map.get(m, :category))}
+                        </td>
+                        <td class="text-right font-mono tabular-nums text-xs">
+                          {Map.get(m, :power) || "—"}
+                        </td>
+                        <td class="text-right font-mono tabular-nums text-xs">
+                          {Map.get(m, :accuracy) || "—"}
+                        </td>
+                        <td class="text-right font-mono tabular-nums text-xs">
+                          {Map.get(m, :pp) || "—"}
+                        </td>
+                      </tr>
+                    <% end %>
+                  </tbody>
+                </table>
+              </div>
+              <p :if={detail.machine_moves == []} class="text-sm text-base-content/50 italic">
+                No TM/HM moves for this game version.
+              </p>
+            <% end %>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script :type={Phoenix.LiveView.ColocatedHook} name=".Tooltip">
+    export default {
+      mounted() {
+        this._tip = null
+        this._show = () => {
+          const text = this.el.dataset.tooltip
+          if (!text) return
+          if (this._tip) return
+
+          const tip = document.createElement("div")
+          tip.className = "fixed z-[200] max-w-xs px-3 py-2 text-xs leading-relaxed rounded-lg border border-base-300 bg-base-200 text-base-content shadow-lg pointer-events-none opacity-0 transition-opacity duration-150"
+          tip.textContent = text
+          document.body.appendChild(tip)
+          this._tip = tip
+
+          const rect = this.el.getBoundingClientRect()
+          const tipRect = tip.getBoundingClientRect()
+          let left = rect.left + rect.width / 2 - tipRect.width / 2
+          let top = rect.top - tipRect.height - 6
+
+          if (top < 4) top = rect.bottom + 6
+          if (left < 4) left = 4
+          if (left + tipRect.width > window.innerWidth - 4) left = window.innerWidth - tipRect.width - 4
+
+          tip.style.left = `${left}px`
+          tip.style.top = `${top}px`
+          requestAnimationFrame(() => { tip.style.opacity = "1" })
+        }
+
+        this._hide = () => {
+          if (this._tip) {
+            this._tip.remove()
+            this._tip = null
+          }
+        }
+
+        this.el.addEventListener("mouseenter", this._show)
+        this.el.addEventListener("mouseleave", this._hide)
+        this.el.addEventListener("touchstart", (e) => {
+          if (this._tip) { this._hide() } else { this._show() }
+        }, { passive: true })
+
+        this._docTouch = (e) => {
+          if (this._tip && !this.el.contains(e.target)) this._hide()
+        }
+        document.addEventListener("touchstart", this._docTouch, { passive: true })
+      },
+
+      destroyed() {
+        this._hide()
+        document.removeEventListener("touchstart", this._docTouch)
+      }
+    }
+  </script>
+  <script :type={Phoenix.LiveView.ColocatedHook} name=".Egg">
+    export default {
+      mounted() {
+        this._a = null
+        this._buf = null
+        this.el.addEventListener("click", () => {
+          if (this._a) {
+            this._a.pause()
+            this._a.currentTime = 0
+            this._a = null
+            return
+          }
+          const play = (buf) => {
+            const bin = atob(buf)
+            const bytes = new Uint8Array(bin.length)
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+            const blob = new Blob([bytes], { type: "audio/mpeg" })
+            const a = new Audio(URL.createObjectURL(blob))
+            a.loop = true
+            a.play()
+            this._a = a
+          }
+          if (this._buf) { play(this._buf); return }
+          fetch("/assets/blops.txt")
+            .then(r => r.text())
+            .then(t => { this._buf = t.trim(); play(this._buf) })
+        })
+      },
+      destroyed() {
+        if (this._a) { this._a.pause(); this._a = null }
+      }
+    }
+  </script>
+</Layouts.app>

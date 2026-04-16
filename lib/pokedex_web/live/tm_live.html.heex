@@ -1,0 +1,491 @@
+<Layouts.app flash={@flash} current_path="/tms">
+  <div class="max-w-5xl mx-auto space-y-6 w-full">
+    <h1 class="text-center text-4xl sm:text-5xl font-bold tracking-tight text-base-content">
+      Machinedex
+    </h1>
+
+    <%= if @version_groups == [] do %>
+      <div class="flex flex-col items-center justify-center gap-4 py-20 text-base-content/60">
+        <.icon name="hero-circle-stack" class="size-12 text-base-content/20" />
+        <p class="text-lg font-medium">TM data hasn't been loaded yet</p>
+        <p class="text-sm max-w-md text-center">
+          Run
+          <code class="px-1.5 py-0.5 rounded bg-base-200 text-base-content/80 font-mono text-xs">
+            mix pokemon.seed
+          </code>
+          to fetch TM/machine data from PokeAPI. This only needs to be done once.
+        </p>
+      </div>
+    <% else %>
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
+        <form phx-change="set_version_group" class="flex items-center gap-2">
+          <label for="tm-vg-select" class="text-sm font-medium text-base-content/80">
+            Game:
+          </label>
+          <select
+            name="version_group"
+            id="tm-vg-select"
+            class="select select-bordered w-full max-w-xs bg-base-100"
+          >
+            <%= for vg <- @version_groups do %>
+              <option value={vg} selected={vg == @selected_vg}>
+                {version_group_label(vg)}
+              </option>
+            <% end %>
+          </select>
+        </form>
+
+        <form phx-change="search" class="flex-1 max-w-sm w-full">
+          <div class="relative group">
+            <.icon
+              name="hero-magnifying-glass"
+              class="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-base-content/30 group-focus-within:text-primary transition-colors duration-200 pointer-events-none"
+            />
+            <input
+              type="text"
+              name="search"
+              id="tm-search"
+              value={@search}
+              placeholder="Search TMs…"
+              phx-debounce="100"
+              autocomplete="off"
+              class="w-full h-10 pl-10 pr-10 rounded-xl bg-base-200/50 border border-base-300/50 text-base-content placeholder:text-base-content/30 focus:bg-base-100 focus:border-primary/40 focus:ring-2 focus:ring-primary/15 focus:outline-none transition-all duration-200 text-sm"
+            />
+            <button
+              :if={@search != ""}
+              type="button"
+              phx-click="search"
+              phx-value-search=""
+              class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-base-content/30 hover:text-base-content/60 hover:bg-base-300/50 transition-colors duration-150"
+            >
+              <.icon name="hero-x-mark" class="size-3.5" />
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-center gap-2">
+        <button
+          type="button"
+          phx-click="set_category"
+          phx-value-category="all"
+          class={[
+            "btn btn-xs rounded-full font-normal transition-all duration-200",
+            if(@category_filter == :all,
+              do: "btn-primary",
+              else: "btn-ghost border border-base-300"
+            )
+          ]}
+        >
+          All categories
+        </button>
+        <%= for cat <- ~w(physical special status) do %>
+          <button
+            type="button"
+            phx-click="set_category"
+            phx-value-category={cat}
+            class={[
+              "btn btn-xs rounded-full gap-1 font-normal transition-all duration-200",
+              if(@category_filter == cat,
+                do: category_btn_active(cat),
+                else: "btn-ghost border border-base-300"
+              )
+            ]}
+          >
+            <span class={"inline-block w-2.5 h-2.5 rounded-full #{category_dot_color(cat)}"} />
+            {category_label(cat)}
+          </button>
+        <% end %>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-center gap-2">
+        <button
+          type="button"
+          phx-click="set_type"
+          phx-value-type="all"
+          class={[
+            "btn btn-xs rounded-full font-normal transition-all duration-200",
+            if(@type_filter == [], do: "btn-primary", else: "btn-ghost border border-base-300")
+          ]}
+        >
+          All types
+        </button>
+        <%= for t <- @all_types do %>
+          <button
+            type="button"
+            phx-click="set_type"
+            phx-value-type={t}
+            class={[
+              "btn btn-xs rounded-full gap-1 font-normal transition-all duration-200",
+              if(t in @type_filter,
+                do: type_btn_active(t),
+                else: "btn-ghost border border-base-300"
+              )
+            ]}
+          >
+            <span class={"inline-block w-2.5 h-2.5 rounded-full #{type_color_class(t)}"} />
+            {String.capitalize(t)}
+          </button>
+        <% end %>
+      </div>
+
+      <% rows =
+        filtered_and_sorted(
+          @tm_data,
+          @search,
+          @category_filter,
+          @type_filter,
+          @sort_by,
+          @sort_dir
+        ) %>
+
+      <div :if={rows == []} class="text-center py-12 text-base-content/50">
+        <p class="text-lg">No TMs found.</p>
+        <p :if={@search != ""} class="text-sm mt-1">Try a different search term.</p>
+      </div>
+
+      <div :if={rows != []} class="overflow-x-auto rounded-xl border border-base-300 shadow-sm">
+        <table class="table table-sm w-full">
+          <thead class="bg-base-200">
+            <tr>
+              <th class="w-8"></th>
+              <th
+                class="cursor-pointer select-none hover:bg-base-300/50 transition-colors"
+                phx-click="sort"
+                phx-value-col="tm_number"
+              >
+                TM #{sort_indicator(:tm_number, @sort_by, @sort_dir)}
+              </th>
+              <th
+                class="cursor-pointer select-none hover:bg-base-300/50 transition-colors"
+                phx-click="sort"
+                phx-value-col="move_name"
+              >
+                Move{sort_indicator(:move_name, @sort_by, @sort_dir)}
+              </th>
+              <th
+                class="cursor-pointer select-none hover:bg-base-300/50 transition-colors"
+                phx-click="sort"
+                phx-value-col="type"
+              >
+                Type{sort_indicator(:type, @sort_by, @sort_dir)}
+              </th>
+              <th
+                class="cursor-pointer select-none hover:bg-base-300/50 transition-colors text-center"
+                phx-click="sort"
+                phx-value-col="category"
+              >
+                Category{sort_indicator(:category, @sort_by, @sort_dir)}
+              </th>
+              <th
+                class="cursor-pointer select-none hover:bg-base-300/50 transition-colors text-right"
+                phx-click="sort"
+                phx-value-col="power"
+              >
+                Power{sort_indicator(:power, @sort_by, @sort_dir)}
+              </th>
+              <th
+                class="cursor-pointer select-none hover:bg-base-300/50 transition-colors text-right"
+                phx-click="sort"
+                phx-value-col="accuracy"
+              >
+                Acc{sort_indicator(:accuracy, @sort_by, @sort_dir)}
+              </th>
+              <th
+                class="cursor-pointer select-none hover:bg-base-300/50 transition-colors text-right"
+                phx-click="sort"
+                phx-value-col="pp"
+              >
+                PP{sort_indicator(:pp, @sort_by, @sort_dir)}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <%= for m <- rows do %>
+              <% key = tm_row_key(m) %>
+              <% expanded = @expanded_tm == key %>
+              <tr
+                class={[
+                  "transition-colors cursor-pointer select-none",
+                  if(expanded, do: "bg-primary/5", else: "hover:bg-base-200/50")
+                ]}
+                phx-click="toggle_detail"
+                phx-value-key={key}
+              >
+                <td class="w-8 text-center text-base-content/40">
+                  <.icon
+                    name={
+                      if expanded, do: "hero-chevron-down-mini", else: "hero-chevron-right-mini"
+                    }
+                    class="size-4"
+                  />
+                </td>
+                <td class="font-mono tabular-nums text-base-content/70 font-semibold">
+                  {m.tm_number}
+                </td>
+                <td class="font-medium">{format_move_name(m.move_name)}</td>
+                <td>
+                  <span
+                    :if={m.type}
+                    class={[
+                      "inline-block px-2 py-0.5 rounded text-[11px] font-semibold text-white uppercase",
+                      type_color_class(m.type)
+                    ]}
+                  >
+                    {m.type}
+                  </span>
+                </td>
+                <td class="text-center text-xs text-base-content/60">
+                  {category_label(m.category)}
+                </td>
+                <td class="text-right font-mono tabular-nums">{m.power || "—"}</td>
+                <td class="text-right font-mono tabular-nums">{m.accuracy || "—"}</td>
+                <td class="text-right font-mono tabular-nums">{m.pp || "—"}</td>
+              </tr>
+              <tr :if={expanded} class="bg-primary/[0.02]">
+                <td colspan="8" class="px-4 py-4">
+                  <div class="space-y-4 max-w-3xl">
+                    <%!-- Flavor text --%>
+                    <p
+                      :if={m.flavor_text != ""}
+                      class="text-sm leading-relaxed text-base-content/80 border-l-4 border-primary/30 pl-4 italic"
+                    >
+                      {m.flavor_text}
+                    </p>
+
+                    <%!-- Effect description --%>
+                    <p
+                      :if={m.long_effect != "" and m.long_effect != m.flavor_text}
+                      class="text-sm text-base-content/70"
+                    >
+                      {m.long_effect}
+                    </p>
+
+                    <%!-- Battle mechanics grid --%>
+                    <div
+                      :if={has_meta_details?(m)}
+                      class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2"
+                    >
+                      <div
+                        :if={m.priority != 0}
+                        class="rounded-lg bg-base-200/60 px-3 py-2"
+                      >
+                        <dt class="text-[10px] uppercase tracking-wider text-base-content/50">
+                          Priority
+                        </dt>
+                        <dd class="font-semibold text-sm">
+                          {if m.priority > 0, do: "+#{m.priority}", else: m.priority}
+                        </dd>
+                      </div>
+
+                      <div
+                        :if={format_ailment(m.ailment) && m.ailment_chance > 0}
+                        class="rounded-lg bg-base-200/60 px-3 py-2"
+                      >
+                        <dt class="text-[10px] uppercase tracking-wider text-base-content/50">
+                          Status Effect
+                        </dt>
+                        <dd class="font-semibold text-sm">
+                          {format_ailment(m.ailment)}
+                          <span class="text-base-content/50 font-normal">
+                            ({m.ailment_chance}%)
+                          </span>
+                        </dd>
+                      </div>
+
+                      <div
+                        :if={m.flinch_chance > 0}
+                        class="rounded-lg bg-base-200/60 px-3 py-2"
+                      >
+                        <dt class="text-[10px] uppercase tracking-wider text-base-content/50">
+                          Flinch Chance
+                        </dt>
+                        <dd class="font-semibold text-sm">{m.flinch_chance}%</dd>
+                      </div>
+
+                      <div
+                        :if={m.crit_rate > 0}
+                        class="rounded-lg bg-base-200/60 px-3 py-2"
+                      >
+                        <dt class="text-[10px] uppercase tracking-wider text-base-content/50">
+                          Crit Rate
+                        </dt>
+                        <dd class="font-semibold text-sm">+{m.crit_rate} stage</dd>
+                      </div>
+
+                      <div
+                        :if={m.drain != 0}
+                        class="rounded-lg bg-base-200/60 px-3 py-2"
+                      >
+                        <dt class="text-[10px] uppercase tracking-wider text-base-content/50">
+                          {if m.drain > 0, do: "Drain", else: "Recoil"}
+                        </dt>
+                        <dd class="font-semibold text-sm">{abs(m.drain)}%</dd>
+                      </div>
+
+                      <div
+                        :if={m.healing != 0}
+                        class="rounded-lg bg-base-200/60 px-3 py-2"
+                      >
+                        <dt class="text-[10px] uppercase tracking-wider text-base-content/50">
+                          Healing
+                        </dt>
+                        <dd class="font-semibold text-sm">{m.healing}%</dd>
+                      </div>
+
+                      <div
+                        :if={m.min_hits != nil}
+                        class="rounded-lg bg-base-200/60 px-3 py-2"
+                      >
+                        <dt class="text-[10px] uppercase tracking-wider text-base-content/50">
+                          Hits
+                        </dt>
+                        <dd class="font-semibold text-sm">
+                          {if m.min_hits == m.max_hits,
+                            do: m.min_hits,
+                            else: "#{m.min_hits}–#{m.max_hits}"}
+                        </dd>
+                      </div>
+                    </div>
+
+                    <%!-- Stat changes --%>
+                    <div :if={m.stat_changes != []} class="flex flex-wrap gap-2">
+                      <%= for sc <- m.stat_changes do %>
+                        <span class={[
+                          "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold",
+                          if(sc.change > 0,
+                            do: "bg-success/15 text-success",
+                            else: "bg-error/15 text-error"
+                          )
+                        ]}>
+                          <.icon
+                            name={
+                              if sc.change > 0,
+                                do: "hero-arrow-up-mini",
+                                else: "hero-arrow-down-mini"
+                            }
+                            class="size-3"
+                          />
+                          {format_stat_change(sc)}
+                        </span>
+                      <% end %>
+                    </div>
+
+                    <%!-- Footer: target + learner count --%>
+                    <div class="flex flex-wrap items-center gap-4 text-xs text-base-content/50">
+                      <span class="flex items-center gap-1">
+                        <.icon name="hero-cursor-arrow-rays-mini" class="size-3.5" />
+                        {m.target}
+                      </span>
+                      <button
+                        :if={m.learner_count > 0}
+                        type="button"
+                        phx-click="toggle_learners"
+                        phx-value-key={key}
+                        class="flex items-center gap-1 hover:text-primary transition-colors duration-150 cursor-pointer"
+                      >
+                        <.icon name="hero-users-mini" class="size-3.5" />
+                        Learned by {m.learner_count} Pokémon
+                        <.icon
+                          name={
+                            if(@expanded_learners == key,
+                              do: "hero-chevron-up-mini",
+                              else: "hero-chevron-down-mini"
+                            )
+                          }
+                          class="size-3"
+                        />
+                      </button>
+                    </div>
+
+                    <%!-- Learner pill grid --%>
+                    <div
+                      :if={@expanded_learners == key and m.learners != []}
+                      class="flex flex-wrap gap-1.5 pt-1"
+                    >
+                      <%= for poke_name <- m.learners do %>
+                        <% poke_id = Map.get(@pokemon_ids, poke_name) %>
+                        <.link
+                          navigate={~p"/?pokemon=#{poke_name}"}
+                          id={"learner-#{key}-#{poke_name}"}
+                          phx-hook=".SpritePreview"
+                          data-sprite={poke_id && "/sprites/artwork/#{poke_id}.png"}
+                          class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-base-200/80 text-base-content/70 hover:bg-primary/15 hover:text-primary transition-colors duration-150"
+                        >
+                          {format_move_name(poke_name)}
+                        </.link>
+                      <% end %>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="text-center text-xs text-base-content/40">
+        Showing {length(rows)} of {length(@tm_data)} TMs for {version_group_label(@selected_vg)}
+      </p>
+    <% end %>
+  </div>
+  <script :type={Phoenix.LiveView.ColocatedHook} name=".SpritePreview">
+    export default {
+      mounted() {
+        this._tip = null
+
+        this._show = () => {
+          const src = this.el.dataset.sprite
+          if (!src || this._tip) return
+
+          const tip = document.createElement("div")
+          tip.className = "fixed z-[200] rounded-xl border border-base-300 bg-base-200 shadow-xl pointer-events-none opacity-0 transition-opacity duration-150 p-2"
+
+          const img = document.createElement("img")
+          img.src = src
+          img.alt = ""
+          img.className = "size-20 object-contain"
+          img.onerror = () => { this._hide() }
+          tip.appendChild(img)
+
+          document.body.appendChild(tip)
+          this._tip = tip
+
+          const rect = this.el.getBoundingClientRect()
+          const tipW = 96
+          const tipH = 96
+          let left = rect.left + rect.width / 2 - tipW / 2
+          let top = rect.top - tipH - 8
+
+          if (top < 4) top = rect.bottom + 8
+          if (left < 4) left = 4
+          if (left + tipW > window.innerWidth - 4) left = window.innerWidth - tipW - 4
+
+          tip.style.left = `${left}px`
+          tip.style.top = `${top}px`
+          requestAnimationFrame(() => { tip.style.opacity = "1" })
+        }
+
+        this._hide = () => {
+          if (this._tip) { this._tip.remove(); this._tip = null }
+        }
+
+        this.el.addEventListener("mouseenter", this._show)
+        this.el.addEventListener("mouseleave", this._hide)
+        this.el.addEventListener("touchstart", (e) => {
+          if (this._tip) { this._hide() } else { this._show() }
+        }, { passive: true })
+
+        this._docTouch = (e) => {
+          if (this._tip && !this.el.contains(e.target)) this._hide()
+        }
+        document.addEventListener("touchstart", this._docTouch, { passive: true })
+      },
+
+      destroyed() {
+        this._hide()
+        document.removeEventListener("touchstart", this._docTouch)
+      }
+    }
+  </script>
+</Layouts.app>
