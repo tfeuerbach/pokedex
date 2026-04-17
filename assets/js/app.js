@@ -181,31 +181,43 @@ const ModelViewer = {
 
 const NavSlide = {
   mounted() {
-    const nav = this.el
-    const pill = nav.querySelector("#nav-pill")
-    const links = Array.from(nav.querySelectorAll("a"))
-    const current = parseInt(nav.dataset.tab, 10)
-    const prev = sessionStorage.getItem("nav-tab")
-    sessionStorage.setItem("nav-tab", String(current))
-
-    const position = (idx) => {
+    this._position = () => {
+      const nav = this.el
+      const pill = nav.querySelector("#nav-pill")
+      const links = Array.from(nav.querySelectorAll("a"))
+      const idx = parseInt(nav.dataset.tab, 10)
       const link = links[idx]
-      if (!link) return
+      if (!link || !pill) return
       const navRect = nav.getBoundingClientRect()
       const linkRect = link.getBoundingClientRect()
       pill.style.left = `${linkRect.left - navRect.left}px`
       pill.style.width = `${linkRect.width}px`
     }
 
+    const nav = this.el
+    const pill = nav.querySelector("#nav-pill")
+    const current = parseInt(nav.dataset.tab, 10)
+    const prev = sessionStorage.getItem("nav-tab")
+    sessionStorage.setItem("nav-tab", String(current))
+
     if (prev !== null && prev !== String(current)) {
-      pill.style.transition = "none"
-      position(parseInt(prev, 10))
-      void pill.offsetHeight
-      pill.style.transition = "left 0.3s cubic-bezier(.4,0,.2,1), width 0.3s cubic-bezier(.4,0,.2,1)"
-      position(current)
-    } else {
-      position(current)
+      const links = Array.from(nav.querySelectorAll("a"))
+      const prevLink = links[parseInt(prev, 10)]
+      if (prevLink && pill) {
+        const navRect = nav.getBoundingClientRect()
+        const prevRect = prevLink.getBoundingClientRect()
+        pill.style.transition = "none"
+        pill.style.left = `${prevRect.left - navRect.left}px`
+        pill.style.width = `${prevRect.width}px`
+        void pill.offsetHeight
+        pill.style.transition = "left 0.3s cubic-bezier(.4,0,.2,1), width 0.3s cubic-bezier(.4,0,.2,1)"
+      }
     }
+
+    this._position()
+  },
+  updated() {
+    this._position()
   }
 }
 

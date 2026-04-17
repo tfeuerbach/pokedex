@@ -1,7 +1,7 @@
 defmodule PokedexWeb do
   @moduledoc false
 
-  def static_paths, do: ~w(assets fonts images sprites favicon.ico robots.txt)
+  def static_paths, do: ~w(assets fonts images sprites favicon.ico robots.txt sitemap.xml)
 
   def router do
     quote do

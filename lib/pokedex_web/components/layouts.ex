@@ -14,7 +14,7 @@ defmodule PokedexWeb.Layouts do
     <header class="navbar px-4 sm:px-6 lg:px-8">
       <div class="flex-1">
         <a href="/" class="flex-1 flex w-fit items-center gap-2">
-          <img src={~p"/images/logo.svg"} width="36" alt="" />
+          <img src={~p"/images/pokeball.svg"} width="28" alt="Pokédex" />
           <span class="text-sm font-semibold tracking-tight">LiveView Pokédex</span>
         </a>
       </div>

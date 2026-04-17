@@ -4,7 +4,29 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="csrf-token" content={get_csrf_token()} />
-    <.live_title default="Pokédex Grid" suffix=" · Pokémon">
+    <meta
+      name="description"
+      content="LiveView Pokédex — browse all 1,025 Pokémon and every TM/HM across all generations. Level-scaled stats, version-accurate movesets, 3D models, shiny variants, and more."
+    />
+    <meta name="author" content="Thomas Feuerbach" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="LiveView Pokédex" />
+    <meta
+      property="og:description"
+      content="Browse all 1,025 Pokémon and every TM/HM across all generations. Built with Phoenix LiveView and pre-seeded in ETS for instant filtering."
+    />
+    <meta property="og:url" content="https://pokedex.tfeuerbach.dev" />
+    <meta property="og:image" content="https://pokedex.tfeuerbach.dev/images/pokeball.svg" />
+    <meta property="og:site_name" content="LiveView Pokédex" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="LiveView Pokédex" />
+    <meta
+      name="twitter:description"
+      content="Browse all 1,025 Pokémon and every TM/HM across all generations."
+    />
+    <link rel="canonical" href="https://pokedex.tfeuerbach.dev" />
+    <link rel="icon" type="image/svg+xml" href={~p"/images/pokeball.svg"} />
+    <.live_title default="LiveView Pokédex" suffix=" · tfeuerbach.dev">
       {assigns[:page_title]}
     </.live_title>
     <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />

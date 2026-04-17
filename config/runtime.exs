@@ -12,12 +12,7 @@ if config_env() == :prod do
     System.get_env("SECRET_KEY_BASE") ||
       raise "environment variable SECRET_KEY_BASE is missing"
 
-  host =
-    System.get_env("PHX_HOST") ||
-      case System.get_env("FLY_APP_NAME") do
-        nil -> "localhost"
-        name -> "#{name}.fly.dev"
-      end
+  host = System.get_env("PHX_HOST", "pokedex.tfeuerbach.dev")
 
   check_origin =
     case System.get_env("PHX_CHECK_ORIGIN") do
